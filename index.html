@@ -135,7 +135,7 @@ a{color:var(--accent)}
   <input type="file" id="audioFile" accept="audio/*,video/*">
   <label for="srtFile">（選用）匯入既有字幕（SRT 或 LRC），例如 Suno 字幕，直接在表格中微調時間</label>
   <input type="file" id="srtFile" accept=".srt,.lrc,text/plain">
-  <label for="srtFile2">（選用）辨識結果字幕（SRT 或 LRC），例如 align_lyrics.py 的輸出。與上一項一起匯入時，上一項視為 Suno 原字幕，會進入「核對模式」</label>
+  <label for="srtFile2">（選用）辨識結果字幕（SRT 或 LRC），例如 align_lyrics.py 的輸出。與上一項一起匯入時，上一項視為 Suno 原字幕，會依文字比對句頭和句尾，並採用辨識字幕的時間</label>
   <input type="file" id="srtFile2" accept=".srt,.lrc,text/plain">
   <label for="lyrics">歌詞（一行 = 一句字幕；空行與 [Verse] 這類標記會自動略過）。若有匯入字幕，這裡可留空；貼上正式歌詞則會取代字幕的文字、保留時間（句數需相同）</label>
   <textarea id="lyrics" placeholder="貼上你的正式歌詞"></textarea>
@@ -176,7 +176,7 @@ a{color:var(--accent)}
       <div><label for="hiTol">高可信門檻（秒）</label><input type="number" id="hiTol" value="0.25" step="0.05" min="0.05"></div>
       <div><label for="loTol">低可信門檻（秒）</label><input type="number" id="loTol" value="0.6" step="0.05" min="0.1"></div>
     </div>
-    <div class="row"><button id="allSuno">未確認的句子全改用 Suno 時間</button><button id="allRec">未確認的句子全改用辨識時間</button></div>
+    <div class="row"><button id="allSuno">未確認且無估算的句子改用 Suno 時間</button><button id="allRec">未確認的句子全改用辨識時間</button></div>
     <p class="keys">兩份時間的開始時間差在「高可信門檻」內視為吻合，超過「低可信門檻」視為有疑問。吻合不保證正確，兩邊可能犯同樣的錯；有疑問或文字不同的句子，請實際播放確認，再按「確認 ✓」。</p>
   </div>
   <div class="tablewrap"><table>
@@ -298,22 +298,61 @@ function parseLrc(text){
 }
 function parseAny(raw){ return /-->/.test(raw) ? parseSrt(raw) : parseLrc(raw); }
 function normText(s){ return String(s).replace(/[\s，。、！？!?,.；;：:「」『』（）()\[\]【】~～…—-]/g, ""); }
+function comparisonText(text){
+  return lyricTokens([{text: String(text)}]).map(token => token.key).join("");
+}
+function lcsPairs(a, b){
+  const n = a.length, m = b.length, W = m + 1;
+  const dp = new Uint16Array((n + 1) * W);
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    dp[i * W + j] = a[i] === b[j] ? dp[(i + 1) * W + j + 1] + 1 : Math.max(dp[(i + 1) * W + j], dp[i * W + j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { out.push([i, j]); i++; j++; }
+    else if (dp[(i + 1) * W + j] >= dp[i * W + j + 1]) i++; else j++;
+  }
+  return out;
+}
+// 把另一份字幕（斷句可能不同）依文字對應到 canonTexts 的每一句。
+// 句子邊界剛好重合時時間精確；否則依字數比例估算並標 approx。
+function mapToCanon(canonTexts, items){
+  const out = canonTexts.map(() => null);
+  const cs = canonTexts.map(t => Array.from(comparisonText(t)));
+  const C = [], ownerC = [];
+  cs.forEach((arr, k) => arr.forEach(ch => { C.push(ch); ownerC.push(k); }));
+  const A = [], ownerA = [], posA = [], lenA = [];
+  items.forEach((it, k) => { const arr = Array.from(comparisonText(it.text)); lenA[k] = arr.length; arr.forEach((ch, p) => { A.push(ch); ownerA.push(k); posA.push(p); }); });
+  if (!C.length || !A.length || C.length * A.length > 12e6) return out;
+  const endEff = items.map((it, k) => it.end != null ? it.end : (k + 1 < items.length ? items[k + 1].start : it.start + 4));
+  const byLine = canonTexts.map(() => []);
+  lcsPairs(C, A).forEach(pr => byLine[ownerC[pr[0]]].push(pr[1]));
+  byLine.forEach((js, k) => {
+    if (!js.length || js.length / Math.max(1, cs[k].length) < 0.5) return;
+    const j1 = js[0], j2 = js[js.length - 1], a1 = ownerA[j1], a2 = ownerA[j2];
+    const exactStart = posA[j1] === 0, exactEnd = posA[j2] === lenA[a2] - 1;
+    const start = exactStart ? items[a1].start : items[a1].start + (posA[j1] / lenA[a1]) * (endEff[a1] - items[a1].start);
+    const end = exactEnd ? items[a2].end : items[a2].start + ((posA[j2] + 1) / lenA[a2]) * (endEff[a2] - items[a2].start);
+    out[k] = { start: start, end: end, text: a1 === a2 && exactStart && exactEnd ? items[a1].text : "", approx: !(exactStart && exactEnd) || js.length !== cs[k].length || a1 !== a2 || end == null };
+  });
+  return out;
+}
 function compareLine(a, b, hi, lo){
   const ds = b.start - a.start;
   const de = (a.end != null && b.end != null) ? b.end - a.end : null;
   const ads = Math.abs(ds), ade = de == null ? 0 : Math.abs(de);
   let level = "mid";
   if (ads > lo || ade > lo * 2) level = "low";
-  else if (ads <= hi && ade <= hi * 2) level = "high";
+  else if (ads <= hi && ade <= hi * 2 && !a.approx) level = "high";
   return { level: level, ds: ds, de: de };
 }
 function textConflict(L){
   // 兩份字幕的文字互相不同，而且使用者還沒決定採用哪一邊（貼了正式歌詞、或按過「字用…」就視為已決定）
-  return !!(L.ref && !L.textLocked && normText(L.ref.a.text) !== normText(L.ref.b.text));
+  return !!(L.ref && !L.textLocked && L.ref.a.text && comparisonText(L.ref.a.text) !== comparisonText(L.ref.b.text));
 }
 function needsReview(L, hi, lo){
+  if (L.unmatched) return true;
   if (!L.ref) return false;
-  return compareLine(L.ref.a, L.ref.b, hi, lo).level === "low" || textConflict(L);
+  return L.ref.a.approx || compareLine(L.ref.a, L.ref.b, hi, lo).level === "low" || textConflict(L);
 }
 function pendingCount(lines, hi, lo){ return lines.filter(L => !L.checked && needsReview(L, hi, lo)).length; }
 function nextStarted(lines, i){
@@ -442,14 +481,10 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
         let other = [];
         try { other = parseAny(await srtFile2.text()); } catch (e) { other = []; }
         if (!other.length) { msg.textContent = "讀不到辨識結果檔的內容，請確認是 SRT 或 LRC 格式"; return; }
-        if (other.length !== imported.length) {
-          msg.textContent = "Suno 字幕有 " + imported.length + " 句，辨識結果有 " + other.length + " 句，句數不同無法逐句核對。請先讓兩邊句數一致，例如用同一份歌詞斷句。";
-          return;
-        }
         cmp = other;
       }
-      if (list.length && list.length !== imported.length) {
-        msg.textContent = "歌詞有 " + list.length + " 句，字幕檔有 " + imported.length + " 句，句數不同無法取代。請調整歌詞，或清空歌詞欄只用字幕檔的文字。";
+      if (list.length && list.length !== (cmp || imported).length) {
+        msg.textContent = "歌詞有 " + list.length + " 句，主時間軸有 " + (cmp || imported).length + " 句，句數不同無法取代。請調整歌詞，或清空歌詞欄只用字幕檔的文字。";
         return;
       }
     } else if (srtFile2) {
@@ -462,12 +497,16 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
     baseName = file.name.replace(/\.[^.]+$/, "") || "subtitles";
     if (imported) {
       const r3 = v => v == null ? null : round3(v);
-      lines = imported.map((it, i) => {
-        const text = list.length ? list[i] : it.text;
-        if (!cmp) return { text: text, start: round3(it.start), end: r3(it.end) };
-        const b = cmp[i];
-        return { text: text, checked: false, textLocked: list.length > 0, start: round3(b.start), end: r3(b.end),   // 預設採用辨識結果的時間
-          ref: { a: { start: round3(it.start), end: r3(it.end), text: it.text }, b: { start: round3(b.start), end: r3(b.end), text: b.text } } };
+      const primary = cmp || imported;
+      const mapped = cmp ? mapToCanon(primary.map(item => item.text), imported) : [];
+      lines = primary.map((item, i) => {
+        const base = {text: list.length ? list[i] : item.text, start: round3(item.start), end: r3(item.end)};
+        if (!cmp) return base;
+        const source = mapped[i];
+        if (!source) return {...base, unmatched: true};
+        return {...base, textLocked: list.length > 0,
+          ref: {a: {...source, start: round3(source.start), end: r3(source.end)},
+                b: {...item, start: base.start, end: base.end}}};
       });
       nextIdx = lines.length;
     } else {
@@ -477,7 +516,7 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
     $("studio").hidden = false; $("review").hidden = false; $("ktv").hidden = false;
     render(); $("studio").scrollIntoView({ behavior: "smooth" });
     $("exportMsg").textContent = cmp
-      ? "已進入核對模式：預設採用辨識結果的時間。請處理標示「低」或文字不同的句子，其餘仍建議抽查。"
+      ? "已進入核對模式：已保留辨識字幕的時間。估算與未配對段落可用「只顯示待確認的句子」回聽。"
       : imported
       ? (list.length ? "已匯入字幕檔的時間碼，文字已換成你貼的歌詞。請逐句播放確認。" : "已匯入字幕檔。請逐句播放確認，必要時微調時間。")
       : "";
@@ -526,7 +565,7 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
   function render(focusIdx){
     ktv.idx = -2;
     tbody.textContent = "";
-    const cmpOn = lines.some(L => L.ref);
+    const cmpOn = lines.some(L => L.ref || L.unmatched);
     $("cmpTh").hidden = !cmpOn; $("cmpBar").hidden = !cmpOn;
     const hi = num("hiTol", 0.25), lo = num("loTol", 0.6);
     lines.forEach((L, i) => {
@@ -544,10 +583,10 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
         bd.textContent = c.level === "high" ? "高" : c.level === "mid" ? "中" : "低";
         const sg = v => (v >= 0 ? "+" : "") + v.toFixed(2) + "s";
         const d = document.createElement("span"); d.className = "sub";
-        d.textContent = "開始差 " + sg(c.ds) + (c.de == null ? "" : "｜結束差 " + sg(c.de));
+        d.textContent = "開始差 " + sg(c.ds) + (c.de == null ? "" : "｜結束差 " + sg(c.de)) + (L.ref.a.approx ? "｜對照含估算，請回聽" : "");
         tdC.append(bd, d);
         const cb = (label, title, fn) => { const b = document.createElement("button"); b.textContent = label; b.title = title; b.addEventListener("click", fn); tdC.appendChild(b); };
-        cb("用Suno", "開始與結束改用 Suno 的時間", () => pick(i, "a"));
+        if (!L.ref.a.approx) cb("用Suno", "開始與結束改用 Suno 的時間", () => pick(i, "a"));
         cb("用辨識", "開始與結束改用辨識結果的時間", () => pick(i, "b"));
         cb(L.checked ? "已確認 ✓" : "確認 ✓", "標記這句已經聽過確認，不再列入待確認", () => { L.checked = !L.checked; render(); });
         if (textConflict(L)) {
@@ -557,6 +596,15 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
           cb("字用Suno", "這句文字採用 Suno 的文字", () => { L.text = L.ref.a.text; L.textLocked = true; render(); });
           cb("字用辨識", "這句文字採用辨識結果的文字", () => { L.text = L.ref.b.text; L.textLocked = true; render(); });
         }
+      }
+      if (L.unmatched) {
+        tdC = document.createElement("td"); tdC.className = "cmp";
+        const note = document.createElement("span");
+        note.textContent = "未配對：請回聽確認";
+        const done = document.createElement("button");
+        done.textContent = L.checked ? "已確認 ✓" : "確認 ✓";
+        done.addEventListener("click", () => { L.checked = !L.checked; render(); });
+        tdC.append(note, done);
       }
       const tdS = document.createElement("td"), tdE = document.createElement("td");
       tdS.className = "ts"; tdE.className = "te";
@@ -573,7 +621,7 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
       mk("+0.1", "開始延後 0.1 秒", () => nudge(i, 0.1));
       mk("↺", "從這句重新打點（清除這句與之後的標記）", () => redoFrom(i));
       if (L.checked) tr.classList.add("checked");
-      if ($("onlyReview").checked && L.ref && (L.checked || !needsReview(L, hi, lo))) tr.classList.add("hide");
+      if ($("onlyReview").checked && (L.ref || L.unmatched) && (L.checked || !needsReview(L, hi, lo))) tr.classList.add("hide");
       if (tdC) tr.append(n, tx, tdS, tdE, tdC, act); else tr.append(n, tx, tdS, tdE, act);
       tbody.appendChild(tr);
     });
@@ -609,16 +657,17 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
   });
 
   function updateCmpSummary(){
-    if (!lines.some(L => L.ref)) return;
+    if (!lines.some(L => L.ref || L.unmatched)) return;
     const hi = num("hiTol", 0.25), lo = num("loTol", 0.6);
     let h = 0, m = 0, l = 0, t = 0;
+    const unmatched = lines.filter(L => L.unmatched).length;
     lines.forEach(L => {
       if (!L.ref) return;
       const c = compareLine(L.ref.a, L.ref.b, hi, lo);
       if (c.level === "high") h++; else if (c.level === "mid") m++; else l++;
       if (textConflict(L)) t++;
     });
-    $("cmpSummary").textContent = "吻合（高）" + h + " 句　中等 " + m + " 句　有疑問（低）" + l + " 句　文字不同 " + t + " 句　｜　待確認 " + pendingCount(lines, hi, lo) + " 句";
+    $("cmpSummary").textContent = "吻合（高）" + h + " 句　中等 " + m + " 句　有疑問（低）" + l + " 句　文字不同 " + t + " 句　｜　未配對 " + unmatched + " 句　｜　待確認 " + pendingCount(lines, hi, lo) + " 句";
   }
   function pick(i, which){
     const s = lines[i].ref[which];
@@ -629,7 +678,7 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
     return !n || confirm("還有 " + n + " 句標示有疑問或文字不同，尚未確認，仍要下載嗎？");
   }
   ["onlyReview", "hiTol", "loTol"].forEach(id => $(id).addEventListener("change", () => render()));
-  $("allSuno").addEventListener("click", () => { lines.forEach(L => { if (L.ref && !L.checked) { L.start = L.ref.a.start; L.end = L.ref.a.end; } }); render(); });
+  $("allSuno").addEventListener("click", () => { lines.forEach(L => { if (L.ref && !L.checked && !L.ref.a.approx) { L.start = L.ref.a.start; L.end = L.ref.a.end; } }); render(); });
   $("allRec").addEventListener("click", () => { lines.forEach(L => { if (L.ref && !L.checked) { L.start = L.ref.b.start; L.end = L.ref.b.end; } }); render(); });
 
   function updateStatus(){
