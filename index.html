@@ -526,17 +526,17 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
     if (nextIdx >= lines.length) { $("exportMsg").textContent = "所有句子都已標記，可以檢查並下載。"; return; }
     lines[nextIdx].start = round3(Math.max(0, player.currentTime - latency()));
     lines[nextIdx].end = null;
-    nextIdx++; render(nextIdx - 1);
+    nextIdx++; render();
   }
   function tapEnd(){
     const i = nextIdx - 1; if (i < 0) return;
     const t = round3(player.currentTime - latency());
     if (t <= lines[i].start + 0.05) return;
-    lines[i].end = t; render(i);
+    lines[i].end = t; render();
   }
   function undo(){
     if (nextIdx === 0) return;
-    nextIdx--; lines[nextIdx].start = null; lines[nextIdx].end = null; render(nextIdx);
+    nextIdx--; lines[nextIdx].start = null; lines[nextIdx].end = null; render();
   }
   const seekBy = s => { player.currentTime = Math.max(0, player.currentTime + s); };
   const togglePlay = () => { player.paused ? player.play() : player.pause(); };
@@ -777,6 +777,7 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
 </script>
 <script src="han.js"></script><script src="correct-lyrics.js"></script><script src="correction-mobile.js"></script></body>
 </html>
+
 
 
 
