@@ -1,0 +1,16 @@
+{
+  "name": "歌詞打點轉 SRT｜免費字幕工具",
+  "short_name": "歌詞字幕",
+  "description": "載入歌曲與歌詞，打點並輸出 SRT／KTV 字幕。所有處理都在你的裝置內完成。",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fafaf7",
+  "theme_color": "#2f6f5e",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
