@@ -86,6 +86,23 @@ a{color:var(--accent)}
 <p class="lead">載入歌曲與歌詞，邊聽邊按鍵標記每一句的開始時間，輸出標準 SRT 字幕。音檔與歌詞只在你的瀏覽器內處理，不會上傳到任何地方。</p>
 <noscript><p class="bad">這個工具需要啟用 JavaScript。</p></noscript>
 
+<section aria-labelledby="correctionTitle">
+  <h2 id="correctionTitle">剪映字幕校正</h2>
+  <p>用剪映的起訖時間和 Suno 的歌詞輸出 SRT。可直接上傳字幕檔。</p>
+  <label for="jyTiming">剪映字幕（SRT）</label>
+  <input id="jyTiming" type="file" accept=".srt,text/plain">
+  <label for="sunoLyrics">Suno 正式歌詞字幕（SRT 或 LRC）</label>
+  <input id="sunoLyrics" type="file" accept=".srt,.lrc,text/plain">
+  <label for="sunoSkip">略過的 Suno 段落序號（選填，以逗號分隔）</label>
+  <input id="sunoSkip" type="text" placeholder="例如 3, 14">
+  <div class="row">
+    <button class="primary" id="correctRun">比對並校正</button>
+    <button id="correctSave" disabled>下載校正 SRT</button>
+  </div>
+  <p id="correctStatus" role="status"></p>
+  <ol id="correctRows"></ol>
+</section>
+
 <section id="setup">
   <h2>1. 準備</h2>
   <label for="audioFile">音檔（wav、mp3、m4a 等）</label>
@@ -682,5 +699,6 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
   });
 })();
 </script>
-</body>
+<script src="han.js"></script><script src="correct-lyrics.js"></script><script src="correct-ui.js"></script></body>
 </html>
+

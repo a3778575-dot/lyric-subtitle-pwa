@@ -1,7 +1,7 @@
 // 離線快取：只快取本站的外殼檔案，不處理使用者的音檔（音檔只在記憶體內）。
 // 每次更新網頁內容，請把 CACHE 的版本號 +1，使用者才會拿到新版。
-const CACHE = "lyric-subtitle-v2";
-const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"];
+const CACHE = "lyric-subtitle-v3";
+const SHELL = ["./", "index.html", "han.js", "correct-lyrics.js", "correct-ui.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -25,3 +25,4 @@ self.addEventListener("fetch", e => {
     }).catch(() => caches.match(req).then(r => r || caches.match("index.html")))
   );
 });
+
