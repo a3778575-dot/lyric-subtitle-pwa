@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>歌詞打點轉 SRT｜免費字幕工具</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f6f5e">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="歌詞字幕">
+<style>
+:root{--bg:#fafaf7;--fg:#1d1d1b;--muted:#6b6b66;--card:#fff;--line:#e2e0d8;--accent:#2f6f5e;--accent-fg:#fff;--warn:#b45309;--bad:#b91c1c;--ok:#15803d;--hl:#e8f3ef;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#161715;--fg:#ecebe6;--muted:#9a9a93;--card:#1f201e;--line:#34352f;--accent:#5fb89e;--accent-fg:#10201a;--warn:#f59e0b;--bad:#f87171;--ok:#4ade80;--hl:#233630}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.5rem;margin:.2em 0}
+h2{font-size:1.05rem;margin:0 0 .6em}
+.lead,.muted{color:var(--muted)}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:16px 0}
+label{display:block;font-weight:600;margin:.8em 0 .3em}
+textarea,input[type=text],input[type=number],select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+textarea{min-height:150px;resize:vertical}
+button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:.6em 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+audio{width:100%;margin:.4em 0}
+#tapBtn{width:100%;min-height:76px;font-size:1.15rem;touch-action:manipulation;user-select:none}
+.next{padding:10px 12px;border-radius:8px;background:var(--hl);margin:.6em 0;min-height:3.2em}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:620px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:.85rem;color:var(--muted);font-weight:600}
+td.n{width:2.5em;color:var(--muted)}
+td input{width:7.5em;padding:4px 6px}
+td.act button{padding:3px 8px;font-size:.85rem}
+tr.playing{background:var(--hl)}
+tr.unset .txt{color:var(--muted)}
+ul.checks{margin:.4em 0;padding-left:1.2em}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.sponsor{border-color:var(--accent)}
+.keys{font-size:.9rem;color:var(--muted)}
+kbd{padding:1px 6px;border:1px solid var(--line);border-radius:4px;background:var(--bg);font-size:.85em}
+.stage{background:#101312;border-radius:12px;padding:22px 14px;text-align:center;min-height:9.5em;--sung:#ffd54a;--unsung:#ffffff}
+.kline{font-size:clamp(1.5rem,5vw,2.4rem);font-weight:700;line-height:1.4;min-height:1.4em;word-break:keep-all}
+.kline span{background:linear-gradient(90deg,var(--sung) var(--p,0%),var(--unsung) var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;white-space:pre-wrap}
+.knext{margin-top:.7em;color:#8a8f8c;font-size:1.05rem;min-height:1.5em}
+input[type=color]{width:100%;height:38px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:.85em;word-break:break-all}
+.badge{display:inline-block;padding:0 9px;border-radius:999px;font-size:.8rem;border:1px solid currentColor;white-space:nowrap}
+.sub{display:block;font-size:.8rem;color:var(--muted)}
+.sub.bad{color:var(--bad)}
+tr.hide{display:none}
+tr.checked .txt{opacity:.6}
+td.cmp button{padding:3px 8px;font-size:.8rem;margin:2px 2px 0 0}
+@media (max-width:640px){
+  .tablewrap{border:none;overflow:visible}
+  table{min-width:0;display:block}
+  thead{display:none}
+  tbody{display:block}
+  tbody tr{display:grid;grid-template-columns:2.2em 1fr 1fr;gap:2px 10px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0;background:var(--card)}
+  tbody tr.playing{background:var(--hl)}
+  tbody td{display:block;border:none;padding:2px 0}
+  tbody td.n{grid-column:1;grid-row:1}
+  tbody td.txt{grid-column:2 / 4;grid-row:1}
+  tbody td.ts{grid-column:2}
+  tbody td.te{grid-column:3}
+  tbody td.cmp,tbody td.act{grid-column:1 / -1}
+  tbody td input{width:100%}
+  td.ts::before{content:"開始";display:block;font-size:.75rem;color:var(--muted)}
+  td.te::before{content:"結束";display:block;font-size:.75rem;color:var(--muted)}
+  td.cmp,td.act{margin-top:4px}
+  td.act button,td.cmp button{padding:6px 10px}
+}
+footer{font-size:.85rem;color:var(--muted);margin-top:24px}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<h1>歌詞打點轉 SRT</h1>
+<p class="lead">載入歌曲與歌詞，邊聽邊按鍵標記每一句的開始時間，輸出標準 SRT 字幕。音檔與歌詞只在你的瀏覽器內處理，不會上傳到任何地方。</p>
+<noscript><p class="bad">這個工具需要啟用 JavaScript。</p></noscript>
+
+<section id="setup">
+  <h2>1. 準備</h2>
+  <label for="audioFile">音檔（wav、mp3、m4a 等）</label>
+  <input type="file" id="audioFile" accept="audio/*,video/*">
+  <label for="srtFile">（選用）匯入既有字幕（SRT 或 LRC），例如 Suno 字幕，直接在表格中微調時間</label>
+  <input type="file" id="srtFile" accept=".srt,.lrc,text/plain">
+  <label for="srtFile2">（選用）辨識結果字幕（SRT 或 LRC），例如 align_lyrics.py 的輸出。與上一項一起匯入時，上一項視為 Suno 原字幕，會進入「核對模式」</label>
+  <input type="file" id="srtFile2" accept=".srt,.lrc,text/plain">
+  <label for="lyrics">歌詞（一行 = 一句字幕；空行與 [Verse] 這類標記會自動略過）。若有匯入字幕，這裡可留空；貼上正式歌詞則會取代字幕的文字、保留時間（句數需相同）</label>
+  <textarea id="lyrics" placeholder="貼上你的正式歌詞"></textarea>
+  <div class="row"><button class="primary" id="startBtn">載入並開始打點</button><span id="setupMsg" class="bad"></span></div>
+</section>
+
+<section id="studio" hidden>
+  <h2>2. 打點</h2>
+  <audio id="player" controls preload="auto"></audio>
+  <div class="row">
+    <button id="back">⏪ 2 秒</button>
+    <button id="playPause">播放 / 暫停</button>
+    <button id="fwd">2 秒 ⏩</button>
+    <label for="rate" style="margin:0;font-weight:400">速度</label>
+    <select id="rate" style="width:auto"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option></select>
+  </div>
+  <div class="next" id="nextBox"></div>
+  <button class="primary" id="tapBtn">標記下一句開始（Space）</button>
+  <div class="row">
+    <button id="endBtn">標記目前句結束（E）</button>
+    <button id="undoBtn">取消上一個標記（Backspace）</button>
+  </div>
+  <p class="keys"><kbd>Space</kbd> 標記開始　<kbd>E</kbd> 標記結束（可不標）　<kbd>Backspace</kbd> 取消　<kbd>P</kbd> 播放／暫停　<kbd>←</kbd><kbd>→</kbd> 跳 2 秒。建議先用 0.75× 速度打點，之後在表格中微調。</p>
+  <div class="grid">
+    <div><label for="latency">反應延遲補償（秒）</label><input type="number" id="latency" value="0.12" step="0.01" min="0" max="1"></div>
+    <div><label for="gap">與下一句的間隔（秒）</label><input type="number" id="gap" value="0.05" step="0.01" min="0" max="2"></div>
+    <div><label for="maxDur">未標結束時最長顯示（秒）</label><input type="number" id="maxDur" value="6" step="0.5" min="1" max="30"></div>
+  </div>
+</section>
+
+<section id="review" hidden>
+  <h2>3. 檢查與微調</h2>
+  <div class="row"><span id="progress" class="muted"></span></div>
+  <div id="cmpBar" hidden>
+    <p id="cmpSummary" style="margin:.4em 0"></p>
+    <div class="row"><label style="margin:0;font-weight:400;display:flex;gap:6px;align-items:center"><input type="checkbox" id="onlyReview" style="width:auto">只顯示待確認的句子</label></div>
+    <div class="grid">
+      <div><label for="hiTol">高可信門檻（秒）</label><input type="number" id="hiTol" value="0.25" step="0.05" min="0.05"></div>
+      <div><label for="loTol">低可信門檻（秒）</label><input type="number" id="loTol" value="0.6" step="0.05" min="0.1"></div>
+    </div>
+    <div class="row"><button id="allSuno">未確認的句子全改用 Suno 時間</button><button id="allRec">未確認的句子全改用辨識時間</button></div>
+    <p class="keys">兩份時間的開始時間差在「高可信門檻」內視為吻合，超過「低可信門檻」視為有疑問。吻合不保證正確，兩邊可能犯同樣的錯；有疑問或文字不同的句子，請實際播放確認，再按「確認 ✓」。</p>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>#</th><th>歌詞</th><th>開始</th><th>結束（空白＝自動）</th><th id="cmpTh" hidden>核對</th><th>操作</th></tr></thead>
+    <tbody id="tbody"></tbody>
+  </table></div>
+  <div class="row">
+    <label for="shiftVal" style="margin:0;font-weight:400">全部平移（秒，可負）</label>
+    <input type="number" id="shiftVal" value="0" step="0.05" style="width:7em">
+    <button id="shiftBtn">套用</button>
+  </div>
+  <h2 style="margin-top:1em">自動檢查</h2>
+  <ul class="checks" id="checks"></ul>
+  <div class="row">
+    <button class="primary" id="downloadBtn">下載 SRT</button>
+    <button id="copyBtn">複製 SRT 文字</button>
+    <span id="exportMsg" class="muted"></span>
+  </div>
+</section>
+
+<section id="ktv" hidden>
+  <h2>4. KTV 逐字字幕（預覽與匯出 ASS）</h2>
+  <div class="stage" id="ktvStage"><div class="kline" id="ktvCur"></div><div class="knext" id="ktvNext"></div></div>
+  <p class="muted">目前的逐字時間，是把每句的時間依字數平均分配，屬於近似值，不是每個字真實唱出的時間。要真實的逐字時間，請在本機用 align_lyrics.py 加上 --ass。</p>
+  <div class="grid">
+    <div><label for="cSung">已唱顏色</label><input type="color" id="cSung" value="#ffd54a"></div>
+    <div><label for="cUnsung">未唱顏色</label><input type="color" id="cUnsung" value="#ffffff"></div>
+    <div><label for="fFont">字型（需電腦已安裝）</label><input type="text" id="fFont" value="Microsoft JhengHei"></div>
+    <div><label for="fSize">字級（以 1080p 計）</label><input type="number" id="fSize" value="64" min="20" max="200"></div>
+  </div>
+  <div class="row"><button class="primary" id="assBtn">下載 KTV 字幕（.ass）</button><span id="assMsg" class="muted"></span></div>
+  <p class="keys">VLC、PotPlayer 可直接載入。要燒進影片，可用 <code>ffmpeg -i 影片.mp4 -vf "ass=檔名.ass" 輸出.mp4</code>。其他剪輯軟體是否支援逐字填色，請先自行測試。</p>
+</section>
+
+<section class="sponsor" id="sponsorBox" hidden>
+  <h2>支持這個工具</h2>
+  <p id="sponsorText"></p>
+  <p><a id="sponsorLink" target="_blank" rel="noopener noreferrer">前往贊助</a></p>
+</section>
+
+<footer>
+  <p>所有處理都在你的瀏覽器內完成，工具不蒐集、不上傳你的音檔或歌詞。贊助與否，功能完全相同。</p>
+  <p>輸出的 SRT 為 UTF-8 編碼。自動檢查只能發現時間格式問題，字幕是否貼合歌聲，請實際播放確認。</p>
+</footer>
+</main>
+
+<script>
+// ===== 安裝與離線（PWA）=====
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+
+// ===== 站長設定 =====
+const CONFIG = {
+  // 填入你的贊助連結（需以 https:// 開頭）。留空則不顯示贊助區塊。
+  SPONSOR_URL: "",
+  SPONSOR_TEXT: "這個工具免費使用，功能不分等級。如果它幫你省下了時間，歡迎請作者喝杯咖啡，讓它能持續維護並加入新功能。"
+};
+
+// ===== 純函式 =====
+function round3(t){ return Math.round(t * 1000) / 1000; }
+function fmt(t){
+  if (t == null || isNaN(t)) return "";
+  const ms = Math.round(t * 1000);
+  const m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000), r = ms % 1000;
+  return m + ":" + String(s).padStart(2, "0") + "." + String(r).padStart(3, "0");
+}
+function parseTime(str){
+  str = String(str).trim();
+  if (!str) return null;
+  let m = str.match(/^(\d+):(\d{1,2})(?:[.,](\d{1,3}))?$/);
+  if (m) return (+m[1]) * 60 + (+m[2]) + (m[3] ? +("0." + m[3]) : 0);
+  if (/^\d+(?:[.,]\d+)?$/.test(str)) return parseFloat(str.replace(",", "."));
+  return NaN;
+}
+function srtTime(t){
+  const ms = Math.max(0, Math.round(t * 1000));
+  const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000);
+  const s = Math.floor(ms % 60000 / 1000), r = ms % 1000;
+  const p = (n, w) => String(n).padStart(w, "0");
+  return p(h, 2) + ":" + p(m, 2) + ":" + p(s, 2) + "," + p(r, 3);
+}
+function parseLyrics(text){
+  return text.split(/\r?\n/).map(s => s.trim())
+    .filter(s => s && !/^[\[\(【（].*[\]\)】）]$/.test(s));
+}
+function parseSrt(text){
+  const out = [];
+  const tm = "(\\d+):(\\d{2}):(\\d{2})[,.](\\d{1,3})";
+  const re = new RegExp("^\\s*" + tm + "\\s*-->\\s*" + tm);
+  const toSec = (h, m, s, ms) => (+h) * 3600 + (+m) * 60 + (+s) + (+("0." + ms));
+  text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim().split(/\n\s*\n/).forEach(block => {
+    const rows = block.split("\n");
+    const k = rows.findIndex(r => re.test(r));
+    if (k < 0) return;
+    const m = rows[k].match(re);
+    const body = rows.slice(k + 1).map(r => r.replace(/<[^>]+>/g, "").trim()).filter(Boolean).join(" ");
+    if (!body) return;
+    out.push({ text: body, start: toSec(m[1], m[2], m[3], m[4]), end: toSec(m[5], m[6], m[7], m[8]) });
+  });
+  return out;
+}
+function parseLrc(text){
+  const out = [];
+  const re = /^\[(\d+):(\d{2})(?:[.:](\d{1,3}))?\]/;
+  text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n").forEach(row => {
+    const stamps = []; let rest = row.trim(), m;
+    while ((m = re.exec(rest)) !== null) {
+      stamps.push((+m[1]) * 60 + (+m[2]) + (m[3] ? +("0." + m[3]) : 0));
+      rest = rest.slice(m[0].length);
+    }
+    if (!stamps.length) return;   // [ti:] [ar:] 等中繼標籤與空行
+    const body = rest.replace(/<\d+:\d{2}(?:[.:]\d{1,3})?>/g, "").trim();   // 若有逐字標記，只取句子文字
+    if (!body) return;
+    stamps.forEach(s => out.push({ text: body, start: s, end: null }));
+  });
+  return out.sort((a, b) => a.start - b.start);
+}
+function parseAny(raw){ return /-->/.test(raw) ? parseSrt(raw) : parseLrc(raw); }
+function normText(s){ return String(s).replace(/[\s，。、！？!?,.；;：:「」『』（）()\[\]【】~～…—-]/g, ""); }
+function compareLine(a, b, hi, lo){
+  const ds = b.start - a.start;
+  const de = (a.end != null && b.end != null) ? b.end - a.end : null;
+  const ads = Math.abs(ds), ade = de == null ? 0 : Math.abs(de);
+  let level = "mid";
+  if (ads > lo || ade > lo * 2) level = "low";
+  else if (ads <= hi && ade <= hi * 2) level = "high";
+  return { level: level, ds: ds, de: de };
+}
+function textConflict(L){
+  // 兩份字幕的文字互相不同，而且使用者還沒決定採用哪一邊（貼了正式歌詞、或按過「字用…」就視為已決定）
+  return !!(L.ref && !L.textLocked && normText(L.ref.a.text) !== normText(L.ref.b.text));
+}
+function needsReview(L, hi, lo){
+  if (!L.ref) return false;
+  return compareLine(L.ref.a, L.ref.b, hi, lo).level === "low" || textConflict(L);
+}
+function pendingCount(lines, hi, lo){ return lines.filter(L => !L.checked && needsReview(L, hi, lo)).length; }
+function nextStarted(lines, i){
+  for (let j = i + 1; j < lines.length; j++) if (lines[j].start != null) return j;
+  return -1;
+}
+function effEnd(lines, i, gap, maxDur){
+  const L = lines[i];
+  if (L.end != null) return L.end;
+  const j = nextStarted(lines, i);
+  let e = L.start + maxDur;
+  if (j >= 0) e = Math.min(e, lines[j].start - gap);
+  if (e <= L.start) e = L.start + 0.2;
+  return e;
+}
+function buildSrt(lines, gap, maxDur, duration){
+  const out = []; let n = 1;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].start == null) continue;
+    let e = effEnd(lines, i, gap, maxDur);
+    if (isFinite(duration) && duration > 0) e = Math.min(e, duration);
+    out.push((n++) + "\n" + srtTime(lines[i].start) + " --> " + srtTime(e) + "\n" + lines[i].text + "\n");
+  }
+  return out.join("\n");
+}
+function ktvUnits(text){
+  const re = /[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]|[A-Za-z0-9][A-Za-z0-9'’]*/g;
+  const out = []; let idx = 0, lead = "", m;
+  while ((m = re.exec(text)) !== null) {
+    const between = text.slice(idx, m.index);
+    if (out.length) out[out.length - 1].t += between; else lead = between;
+    out.push({ t: m[0] });
+    idx = m.index + m[0].length;
+  }
+  if (!out.length) return [{ t: text }];
+  out[out.length - 1].t += text.slice(idx);
+  out[0].t = lead + out[0].t;
+  return out;
+}
+function charTimes(text, start, end){
+  const units = ktvUnits(text), d = (end - start) / units.length;
+  return units.map((u, i) => ({ t: u.t, s: start + d * i, e: start + d * (i + 1) }));
+}
+function toAssTime(t){
+  const cs = Math.max(0, Math.round(t * 100));
+  const h = Math.floor(cs / 360000), m = Math.floor(cs % 360000 / 6000), s = Math.floor(cs % 6000 / 100), c = cs % 100;
+  return h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0") + "." + String(c).padStart(2, "0");
+}
+function hexToAss(hex){
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  return m ? "&H00" + (m[3] + m[2] + m[1]).toUpperCase() : "&H00FFFFFF";
+}
+function assKaraoke(text, start, end){
+  const units = ktvUnits(text);
+  const total = Math.max(1, Math.round((end - start) * 100));
+  let prev = 0, out = "";
+  units.forEach((u, i) => {
+    const cum = Math.round(total * (i + 1) / units.length);
+    out += "{\\kf" + (cum - prev) + "}" + u.t.replace(/[{}\\]/g, "");
+    prev = cum;
+  });
+  return { text: out, total: total };
+}
+function buildAss(lines, o, gap, maxDur, duration){
+  const font = String(o.font || "Microsoft JhengHei").replace(/[,\r\n]/g, "");
+  const head = [
+    "[Script Info]", "ScriptType: v4.00+", "PlayResX: 1920", "PlayResY: 1080", "WrapStyle: 2", "ScaledBorderAndShadow: yes", "",
+    "[V4+ Styles]",
+    "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+    "Style: KTV," + font + "," + (o.size || 64) + "," + hexToAss(o.sung) + "," + hexToAss(o.unsung) + ",&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3,0,2,60,60,90,1", "",
+    "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
+  ];
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].start == null) continue;
+    let e = effEnd(lines, i, gap, maxDur);
+    if (isFinite(duration) && duration > 0) e = Math.min(e, duration);
+    if (e <= lines[i].start) continue;
+    const k = assKaraoke(lines[i].text, lines[i].start, e);
+    head.push("Dialogue: 0," + toAssTime(lines[i].start) + "," + toAssTime(lines[i].start + k.total / 100) + ",KTV,,0,0,0,," + k.text);
+  }
+  return head.join("\n") + "\n";
+}
+function runChecks(lines, gap, maxDur){
+  const msgs = [];
+  const missing = lines.filter(l => l.start == null).length;
+  if (missing) msgs.push({ lvl: "warn", t: "還有 " + missing + " 句尚未標記開始時間，下載時會被略過" });
+  let prev = -1;
+  lines.forEach((l, i) => {
+    if (l.start == null) return;
+    const n = i + 1;
+    if (l.start < prev) msgs.push({ lvl: "bad", t: "第 " + n + " 句的開始時間早於前一句" });
+    prev = l.start;
+    if (l.end != null && l.end <= l.start) msgs.push({ lvl: "bad", t: "第 " + n + " 句的結束時間不大於開始時間" });
+    const e = effEnd(lines, i, gap, maxDur), d = e - l.start;
+    if (d < 0.3) msgs.push({ lvl: "warn", t: "第 " + n + " 句顯示時間過短（" + d.toFixed(2) + " 秒），請確認" });
+    if (d > 10) msgs.push({ lvl: "warn", t: "第 " + n + " 句顯示時間過長（" + d.toFixed(1) + " 秒），請確認" });
+    const j = nextStarted(lines, i);
+    if (j >= 0 && e > lines[j].start + 1e-6) msgs.push({ lvl: "bad", t: "第 " + n + " 句與下一句時間重疊" });
+  });
+  if (!msgs.length && lines.length) msgs.push({ lvl: "ok", t: "自動檢查未發現問題（仍請實際播放確認）" });
+  return msgs;
+}
+
+// ===== 介面 =====
+if (typeof document !== "undefined" && document.getElementById("startBtn")) (function(){
+  const $ = id => document.getElementById(id);
+  const player = $("player"), tbody = $("tbody");
+  let lines = [], nextIdx = 0, objectUrl = null, baseName = "subtitles";
+  const ktv = { idx: -2, els: [], times: [] };
+
+  const num = (id, d) => { const v = parseFloat($(id).value); return isNaN(v) ? d : v; };
+  const latency = () => num("latency", 0.12), gap = () => num("gap", 0.05), maxDur = () => num("maxDur", 6);
+
+  $("startBtn").addEventListener("click", async () => {
+    const file = $("audioFile").files[0];
+    const srtFile = $("srtFile").files[0];
+    const list = parseLyrics($("lyrics").value);
+    const msg = $("setupMsg"); msg.textContent = "";
+    if (!file) { msg.textContent = "請先選擇音檔"; return; }
+    let imported = null, cmp = null;
+    const srtFile2 = $("srtFile2").files[0];
+    if (srtFile) {
+      try { imported = parseAny(await srtFile.text()); } catch (e) { imported = []; }
+      if (!imported.length) { msg.textContent = "讀不到這個字幕檔的內容，請確認是 SRT 或 LRC 格式"; return; }
+      if (srtFile2) {
+        let other = [];
+        try { other = parseAny(await srtFile2.text()); } catch (e) { other = []; }
+        if (!other.length) { msg.textContent = "讀不到辨識結果檔的內容，請確認是 SRT 或 LRC 格式"; return; }
+        if (other.length !== imported.length) {
+          msg.textContent = "Suno 字幕有 " + imported.length + " 句，辨識結果有 " + other.length + " 句，句數不同無法逐句核對。請先讓兩邊句數一致，例如用同一份歌詞斷句。";
+          return;
+        }
+        cmp = other;
+      }
+      if (list.length && list.length !== imported.length) {
+        msg.textContent = "歌詞有 " + list.length + " 句，字幕檔有 " + imported.length + " 句，句數不同無法取代。請調整歌詞，或清空歌詞欄只用字幕檔的文字。";
+        return;
+      }
+    } else if (srtFile2) {
+      msg.textContent = "核對模式需要同時匯入 Suno 字幕（上一個欄位）與辨識結果。只有一份字幕時，請放在上一個欄位。"; return;
+    } else if (!list.length) { msg.textContent = "請貼上歌詞，或匯入 SRT"; return; }
+    if (lines.some(l => l.start != null) && !confirm("重新載入會清除目前的標記，確定嗎？")) return;
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = URL.createObjectURL(file);
+    player.src = objectUrl;
+    baseName = file.name.replace(/\.[^.]+$/, "") || "subtitles";
+    if (imported) {
+      const r3 = v => v == null ? null : round3(v);
+      lines = imported.map((it, i) => {
+        const text = list.length ? list[i] : it.text;
+        if (!cmp) return { text: text, start: round3(it.start), end: r3(it.end) };
+        const b = cmp[i];
+        return { text: text, checked: false, textLocked: list.length > 0, start: round3(b.start), end: r3(b.end),   // 預設採用辨識結果的時間
+          ref: { a: { start: round3(it.start), end: r3(it.end), text: it.text }, b: { start: round3(b.start), end: r3(b.end), text: b.text } } };
+      });
+      nextIdx = lines.length;
+    } else {
+      lines = list.map(t => ({ text: t, start: null, end: null }));
+      nextIdx = 0;
+    }
+    $("studio").hidden = false; $("review").hidden = false; $("ktv").hidden = false;
+    render(); $("studio").scrollIntoView({ behavior: "smooth" });
+    $("exportMsg").textContent = cmp
+      ? "已進入核對模式：預設採用辨識結果的時間。請處理標示「低」或文字不同的句子，其餘仍建議抽查。"
+      : imported
+      ? (list.length ? "已匯入字幕檔的時間碼，文字已換成你貼的歌詞。請逐句播放確認。" : "已匯入字幕檔。請逐句播放確認，必要時微調時間。")
+      : "";
+  });
+
+  function tapStart(){
+    if (nextIdx >= lines.length) { $("exportMsg").textContent = "所有句子都已標記，可以檢查並下載。"; return; }
+    lines[nextIdx].start = round3(Math.max(0, player.currentTime - latency()));
+    lines[nextIdx].end = null;
+    nextIdx++; render(nextIdx - 1);
+  }
+  function tapEnd(){
+    const i = nextIdx - 1; if (i < 0) return;
+    const t = round3(player.currentTime - latency());
+    if (t <= lines[i].start + 0.05) return;
+    lines[i].end = t; render(i);
+  }
+  function undo(){
+    if (nextIdx === 0) return;
+    nextIdx--; lines[nextIdx].start = null; lines[nextIdx].end = null; render(nextIdx);
+  }
+  const seekBy = s => { player.currentTime = Math.max(0, player.currentTime + s); };
+  const togglePlay = () => { player.paused ? player.play() : player.pause(); };
+
+  $("tapBtn").addEventListener("pointerdown", e => { e.preventDefault(); tapStart(); });
+  $("endBtn").addEventListener("click", tapEnd);
+  $("undoBtn").addEventListener("click", undo);
+  $("back").addEventListener("click", () => seekBy(-2));
+  $("fwd").addEventListener("click", () => seekBy(2));
+  $("playPause").addEventListener("click", togglePlay);
+  $("rate").addEventListener("change", () => { player.playbackRate = parseFloat($("rate").value); });
+  ["gap", "maxDur"].forEach(id => $(id).addEventListener("change", () => render()));
+
+  document.addEventListener("keydown", e => {
+    if ($("studio").hidden) return;
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if (e.code === "Space") { e.preventDefault(); tapStart(); }
+    else if (e.key === "e" || e.key === "E") tapEnd();
+    else if (e.key === "Backspace") { e.preventDefault(); undo(); }
+    else if (e.key === "p" || e.key === "P") togglePlay();
+    else if (e.key === "ArrowLeft") { e.preventDefault(); seekBy(-2); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); seekBy(2); }
+  });
+
+  function render(focusIdx){
+    ktv.idx = -2;
+    tbody.textContent = "";
+    const cmpOn = lines.some(L => L.ref);
+    $("cmpTh").hidden = !cmpOn; $("cmpBar").hidden = !cmpOn;
+    const hi = num("hiTol", 0.25), lo = num("loTol", 0.6);
+    lines.forEach((L, i) => {
+      const tr = document.createElement("tr");
+      tr.dataset.i = i;
+      if (L.start == null) tr.className = "unset";
+      const n = document.createElement("td"); n.className = "n"; n.textContent = i + 1;
+      const tx = document.createElement("td"); tx.className = "txt"; tx.textContent = L.text;
+      let tdC = null;
+      if (L.ref) {
+        const c = compareLine(L.ref.a, L.ref.b, hi, lo);
+        tdC = document.createElement("td"); tdC.className = "cmp";
+        const bd = document.createElement("span");
+        bd.className = "badge " + (c.level === "high" ? "ok" : c.level === "mid" ? "warn" : "bad");
+        bd.textContent = c.level === "high" ? "高" : c.level === "mid" ? "中" : "低";
+        const sg = v => (v >= 0 ? "+" : "") + v.toFixed(2) + "s";
+        const d = document.createElement("span"); d.className = "sub";
+        d.textContent = "開始差 " + sg(c.ds) + (c.de == null ? "" : "｜結束差 " + sg(c.de));
+        tdC.append(bd, d);
+        const cb = (label, title, fn) => { const b = document.createElement("button"); b.textContent = label; b.title = title; b.addEventListener("click", fn); tdC.appendChild(b); };
+        cb("用Suno", "開始與結束改用 Suno 的時間", () => pick(i, "a"));
+        cb("用辨識", "開始與結束改用辨識結果的時間", () => pick(i, "b"));
+        cb(L.checked ? "已確認 ✓" : "確認 ✓", "標記這句已經聽過確認，不再列入待確認", () => { L.checked = !L.checked; render(); });
+        if (textConflict(L)) {
+          const sub = document.createElement("span"); sub.className = "sub bad";
+          sub.textContent = "文字不同　Suno：" + L.ref.a.text + "　辨識：" + L.ref.b.text;
+          tx.appendChild(sub);
+          cb("字用Suno", "這句文字採用 Suno 的文字", () => { L.text = L.ref.a.text; L.textLocked = true; render(); });
+          cb("字用辨識", "這句文字採用辨識結果的文字", () => { L.text = L.ref.b.text; L.textLocked = true; render(); });
+        }
+      }
+      const tdS = document.createElement("td"), tdE = document.createElement("td");
+      tdS.className = "ts"; tdE.className = "te";
+      const inS = document.createElement("input"), inE = document.createElement("input");
+      inS.type = inE.type = "text"; inE.placeholder = "自動";
+      inS.value = fmt(L.start); inE.value = fmt(L.end);
+      inS.addEventListener("change", () => edit(i, "start", inS));
+      inE.addEventListener("change", () => edit(i, "end", inE));
+      tdS.appendChild(inS); tdE.appendChild(inE);
+      const act = document.createElement("td"); act.className = "act";
+      const mk = (label, title, fn) => { const b = document.createElement("button"); b.textContent = label; b.title = title; b.addEventListener("click", fn); act.appendChild(b); act.appendChild(document.createTextNode(" ")); };
+      mk("▶", "播放這句", () => { if (L.start == null) return; player.currentTime = Math.max(0, L.start - 0.5); player.play(); });
+      mk("−0.1", "開始提早 0.1 秒", () => nudge(i, -0.1));
+      mk("+0.1", "開始延後 0.1 秒", () => nudge(i, 0.1));
+      mk("↺", "從這句重新打點（清除這句與之後的標記）", () => redoFrom(i));
+      if (L.checked) tr.classList.add("checked");
+      if ($("onlyReview").checked && L.ref && (L.checked || !needsReview(L, hi, lo))) tr.classList.add("hide");
+      if (tdC) tr.append(n, tx, tdS, tdE, tdC, act); else tr.append(n, tx, tdS, tdE, act);
+      tbody.appendChild(tr);
+    });
+    updateStatus();
+    if (focusIdx != null && tbody.children[focusIdx]) tbody.children[focusIdx].scrollIntoView({ block: "nearest" });
+  }
+  function edit(i, key, input){
+    const v = parseTime(input.value);
+    if (Number.isNaN(v)) { input.value = fmt(lines[i][key]); $("exportMsg").textContent = "時間格式請用 1:23.456 或秒數"; return; }
+    lines[i][key] = v == null ? null : round3(v);
+    if (key === "start" && v != null && i >= nextIdx) nextIdx = i + 1;
+    render();
+  }
+  function nudge(i, d){
+    if (lines[i].start == null) return;
+    lines[i].start = round3(Math.max(0, lines[i].start + d));
+    if (lines[i].end != null) lines[i].end = round3(Math.max(0, lines[i].end + d));
+    render();
+  }
+  function redoFrom(i){
+    if (!confirm("清除第 " + (i + 1) + " 句與之後所有標記，確定嗎？")) return;
+    for (let j = i; j < lines.length; j++) { lines[j].start = null; lines[j].end = null; }
+    nextIdx = i; render(i);
+    if (i > 0 && lines[i - 1].start != null) player.currentTime = Math.max(0, lines[i - 1].start);
+  }
+  $("shiftBtn").addEventListener("click", () => {
+    const d = num("shiftVal", 0); if (!d) return;
+    lines.forEach(L => {
+      if (L.start != null) L.start = round3(Math.max(0, L.start + d));
+      if (L.end != null) L.end = round3(Math.max(0, L.end + d));
+    });
+    render();
+  });
+
+  function updateCmpSummary(){
+    if (!lines.some(L => L.ref)) return;
+    const hi = num("hiTol", 0.25), lo = num("loTol", 0.6);
+    let h = 0, m = 0, l = 0, t = 0;
+    lines.forEach(L => {
+      if (!L.ref) return;
+      const c = compareLine(L.ref.a, L.ref.b, hi, lo);
+      if (c.level === "high") h++; else if (c.level === "mid") m++; else l++;
+      if (textConflict(L)) t++;
+    });
+    $("cmpSummary").textContent = "吻合（高）" + h + " 句　中等 " + m + " 句　有疑問（低）" + l + " 句　文字不同 " + t + " 句　｜　待確認 " + pendingCount(lines, hi, lo) + " 句";
+  }
+  function pick(i, which){
+    const s = lines[i].ref[which];
+    lines[i].start = s.start; lines[i].end = s.end; render();
+  }
+  function confirmPending(){
+    const n = pendingCount(lines, num("hiTol", 0.25), num("loTol", 0.6));
+    return !n || confirm("還有 " + n + " 句標示有疑問或文字不同，尚未確認，仍要下載嗎？");
+  }
+  ["onlyReview", "hiTol", "loTol"].forEach(id => $(id).addEventListener("change", () => render()));
+  $("allSuno").addEventListener("click", () => { lines.forEach(L => { if (L.ref && !L.checked) { L.start = L.ref.a.start; L.end = L.ref.a.end; } }); render(); });
+  $("allRec").addEventListener("click", () => { lines.forEach(L => { if (L.ref && !L.checked) { L.start = L.ref.b.start; L.end = L.ref.b.end; } }); render(); });
+
+  function updateStatus(){
+    const done = lines.filter(l => l.start != null).length;
+    $("progress").textContent = "已標記 " + done + " / " + lines.length + " 句";
+    updateCmpSummary();
+    $("nextBox").textContent = nextIdx < lines.length
+      ? "下一句（第 " + (nextIdx + 1) + " 句）：" + lines[nextIdx].text
+      : "所有句子都已標記，請往下檢查並下載。";
+    const ul = $("checks"); ul.textContent = "";
+    runChecks(lines, gap(), maxDur()).forEach(m => {
+      const li = document.createElement("li"); li.className = m.lvl; li.textContent = m.t; ul.appendChild(li);
+    });
+  }
+
+  player.addEventListener("timeupdate", () => {
+    const t = player.currentTime;
+    Array.from(tbody.children).forEach((tr, i) => {
+      const L = lines[i];
+      const on = L && L.start != null && t >= L.start && t < effEnd(lines, i, gap(), maxDur());
+      tr.classList.toggle("playing", !!on);
+    });
+  });
+
+  function ktvFrame(){
+    const t = player.currentTime;
+    let idx = -1;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].start != null && t >= lines[i].start && t < effEnd(lines, i, gap(), maxDur())) { idx = i; break; }
+    }
+    const stage = $("ktvStage");
+    stage.style.setProperty("--sung", $("cSung").value);
+    stage.style.setProperty("--unsung", $("cUnsung").value);
+    if (idx !== ktv.idx) {
+      ktv.idx = idx; const cur = $("ktvCur"); cur.textContent = ""; ktv.els = []; ktv.times = [];
+      if (idx >= 0) {
+        charTimes(lines[idx].text, lines[idx].start, effEnd(lines, idx, gap(), maxDur())).forEach(u => {
+          const sp = document.createElement("span"); sp.textContent = u.t; cur.appendChild(sp);
+          ktv.els.push(sp); ktv.times.push(u);
+        });
+      }
+      const j = idx >= 0 ? idx + 1 : lines.findIndex(l => l.start != null && l.start > t);
+      $("ktvNext").textContent = j >= 0 && lines[j] ? lines[j].text : "";
+    }
+    ktv.els.forEach((el, i) => {
+      const u = ktv.times[i], p = Math.min(1, Math.max(0, (t - u.s) / (u.e - u.s)));
+      el.style.setProperty("--p", (p * 100).toFixed(1) + "%");
+    });
+    requestAnimationFrame(ktvFrame);
+  }
+  requestAnimationFrame(ktvFrame);
+
+  $("assBtn").addEventListener("click", () => {
+    const done = lines.filter(l => l.start != null).length;
+    if (!done) { $("assMsg").textContent = "還沒有任何標記"; return; }
+    if (done < lines.length && !confirm("還有 " + (lines.length - done) + " 句沒有標記，輸出時會略過，仍要繼續嗎？")) return;
+    if (!confirmPending()) return;
+    const ass = buildAss(lines, { font: $("fFont").value, size: num("fSize", 64), sung: $("cSung").value, unsung: $("cUnsung").value }, gap(), maxDur(), player.duration);
+    const blob = new Blob([ass], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = baseName + ".ass";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    $("assMsg").textContent = "已下載 " + baseName + ".ass"; showSponsor();
+  });
+
+  function exportSrt(){
+    const done = lines.filter(l => l.start != null).length;
+    if (!done) { $("exportMsg").textContent = "還沒有任何標記"; return null; }
+    if (done < lines.length && !confirm("還有 " + (lines.length - done) + " 句沒有標記，輸出時會略過，仍要繼續嗎？")) return null;
+    if (!confirmPending()) return null;
+    return buildSrt(lines, gap(), maxDur(), player.duration);
+  }
+  function showSponsor(){
+    const url = CONFIG.SPONSOR_URL;
+    if (!/^https:\/\//i.test(url)) return;
+    $("sponsorText").textContent = CONFIG.SPONSOR_TEXT;
+    $("sponsorLink").href = url;
+    $("sponsorBox").hidden = false;
+  }
+  $("downloadBtn").addEventListener("click", () => {
+    const srt = exportSrt(); if (srt == null) return;
+    const blob = new Blob([srt], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = baseName + ".srt";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    $("exportMsg").textContent = "已下載 " + baseName + ".srt"; showSponsor();
+  });
+  $("copyBtn").addEventListener("click", async () => {
+    const srt = exportSrt(); if (srt == null) return;
+    try { await navigator.clipboard.writeText(srt); $("exportMsg").textContent = "已複製"; showSponsor(); }
+    catch (e) { $("exportMsg").textContent = "瀏覽器不允許複製，請改用下載"; }
+  });
+})();
+</script>
+</body>
+</html>
