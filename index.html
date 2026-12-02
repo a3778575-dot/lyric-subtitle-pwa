@@ -79,6 +79,7 @@ td.cmp button{padding:3px 8px;font-size:.8rem;margin:2px 2px 0 0}
 footer{font-size:.85rem;color:var(--muted);margin-top:24px}
 a{color:var(--accent)}
 </style>
+<link rel="stylesheet" href="correction.css">
 </head>
 <body>
 <main>
@@ -86,22 +87,47 @@ a{color:var(--accent)}
 <p class="lead">載入歌曲與歌詞，邊聽邊按鍵標記每一句的開始時間，輸出標準 SRT 字幕。音檔與歌詞只在你的瀏覽器內處理，不會上傳到任何地方。</p>
 <noscript><p class="bad">這個工具需要啟用 JavaScript。</p></noscript>
 
-<section aria-labelledby="correctionTitle">
-  <h2 id="correctionTitle">剪映字幕校正</h2>
-  <p>用剪映的起訖時間和 Suno 的歌詞輸出 SRT。可直接上傳字幕檔。</p>
-  <label for="jyTiming">剪映字幕（SRT）</label>
-  <input id="jyTiming" type="file" accept=".srt,text/plain">
-  <label for="sunoLyrics">Suno 正式歌詞字幕（SRT 或 LRC）</label>
-  <input id="sunoLyrics" type="file" accept=".srt,.lrc,text/plain">
-  <label for="sunoSkip">略過的 Suno 段落序號（選填，以逗號分隔）</label>
-  <input id="sunoSkip" type="text" placeholder="例如 3, 14">
-  <div class="row">
-    <button class="primary" id="correctRun">比對並校正</button>
-    <button id="correctSave" disabled>下載校正 SRT</button>
+<nav class="mode-switch" aria-label="字幕工具">
+  <button id="showCorrection" type="button" aria-pressed="true">剪映字幕校正</button>
+  <button id="showManual" type="button" aria-pressed="false">手動打點</button>
+</nav>
+<div id="correctionPanel">
+  <section class="correction-step" aria-labelledby="correctionTitle">
+    <h2 id="correctionTitle">選擇兩份字幕</h2>
+    <div class="source-grid">
+      <div class="source-card">
+        <label for="jyTiming">剪映 SRT <span>提供時間</span></label>
+        <input id="jyTiming" type="file" accept=".srt,text/plain">
+        <p id="jyMeta" class="muted" aria-live="polite">尚未選擇</p>
+      </div>
+      <div class="source-card">
+        <label for="sunoLyrics">Suno 字幕 <span>提供歌詞</span></label>
+        <input id="sunoLyrics" type="file" accept=".srt,.lrc,text/plain">
+        <p id="sunoMeta" class="muted" aria-live="polite">尚未選擇</p>
+      </div>
+    </div>
+    <details id="duplicateBox" hidden>
+      <summary>檢查 Suno 疑似重複的歌詞 <span id="duplicateCount"></span></summary>
+      <p class="muted">如果只唱了一次，選「略過第二次」。重複演唱請保留。</p>
+      <div id="duplicateRows"></div>
+    </details>
+    <button class="primary" id="correctRun" disabled>開始校正</button>
+    <p id="correctError" role="alert" class="bad" hidden></p>
+  </section>
+  <section id="correctReview" hidden aria-labelledby="reviewTitle">
+    <div class="review-heading">
+      <h2 id="reviewTitle">檢查校正結果</h2>
+      <button type="button" id="correctFilter" aria-pressed="false">查看全部</button>
+    </div>
+    <p id="correctEmpty" class="muted" hidden>目前沒有需要確認的段落。</p>
+    <ol id="correctRows"></ol>
+  </section>
+  <div id="correctBar" class="correction-bar" hidden>
+    <p id="correctStatus" role="status"></p>
+    <button class="primary" id="correctSave">下載 SRT</button>
   </div>
-  <p id="correctStatus" role="status"></p>
-  <ol id="correctRows"></ol>
-</section>
+</div>
+<div id="manualPanel" hidden>
 
 <section id="setup">
   <h2>1. 準備</h2>
@@ -191,6 +217,7 @@ a{color:var(--accent)}
   <p><a id="sponsorLink" target="_blank" rel="noopener noreferrer">前往贊助</a></p>
 </section>
 
+</div>
 <footer>
   <p>所有處理都在你的瀏覽器內完成，工具不蒐集、不上傳你的音檔或歌詞。贊助與否，功能完全相同。</p>
   <p>輸出的 SRT 為 UTF-8 編碼。自動檢查只能發現時間格式問題，字幕是否貼合歌聲，請實際播放確認。</p>
@@ -701,4 +728,5 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
 </script>
 <script src="han.js"></script><script src="correct-lyrics.js"></script><script src="correct-ui.js"></script></body>
 </html>
+
 
