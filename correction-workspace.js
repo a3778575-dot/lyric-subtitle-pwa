@@ -21,12 +21,14 @@
   function setMode(mode) {
     byId("correctionPanel").hidden = mode !== "correction";
     byId("manualPanel").hidden = mode === "correction";
-    byId("wordControls").hidden = mode !== "ktv";
+
     byId("manualPanel").classList.toggle("ktv-mode", mode === "ktv");
     for (const [button, value] of [[showCorrection,"correction"],[showManual,"manual"],[showKtv,"ktv"]]) {
       button.setAttribute("aria-pressed", String(mode === value));
     }
+    byId("ktvSetupHint").hidden = mode !== "ktv";
     if (mode === "ktv") document.dispatchEvent(new Event("ktv-mode-open"));
+    if (mode === "manual") document.dispatchEvent(new Event("manual-mode-open"));
   }
   showCorrection.addEventListener("click", () => setMode("correction"));
   showManual.addEventListener("click", () => setMode("manual"));

@@ -79,7 +79,7 @@ td.cmp button{padding:3px 8px;font-size:.8rem;margin:2px 2px 0 0}
 footer{font-size:.85rem;color:var(--muted);margin-top:24px}
 a{color:var(--accent)}
 </style>
-<link rel="stylesheet" href="correction.css">
+<link rel="stylesheet" href="workspace.css">
 </head>
 <body>
 <main>
@@ -128,10 +128,11 @@ a{color:var(--accent)}
     <button class="primary" id="correctSave">下載 SRT</button>
   </div>
 </div>
-<div id="manualPanel" hidden>
+<div id="manualPanel" data-workspace="setup" hidden>
 
 <section id="setup">
-  <h2>1. 準備</h2>
+  <h2>準備</h2>
+  <p id="ktvSetupHint" hidden>要逐字打點，先載入歌曲和 SRT，或從句子打點開始。</p>
   <label for="audioFile">音檔（wav、mp3、m4a 等）</label>
   <input type="file" id="audioFile" accept="audio/*,video/*">
   <label for="srtFile">（選用）匯入既有字幕（SRT 或 LRC），例如 Suno 字幕，直接在表格中微調時間</label>
@@ -140,11 +141,17 @@ a{color:var(--accent)}
   <input type="file" id="srtFile2" accept=".srt,.lrc,text/plain">
   <label for="lyrics">歌詞（一行 = 一句字幕；空行與 [Verse] 這類標記會自動略過）。若有匯入字幕，這裡可留空；貼上正式歌詞則會取代字幕的文字、保留時間（句數需相同）</label>
   <textarea id="lyrics" placeholder="貼上你的正式歌詞"></textarea>
-  <div class="row"><button class="primary" id="startBtn">載入並開始打點</button><span id="setupMsg" class="bad"></span></div>
+  <label><input type="checkbox" id="cleanMarkers"> 略過獨立一行的括號段落標籤</label>
+  <div class="row"><button class="primary" id="startBtn">載入並開始打點</button><span id="setupMsg" role="status" class="bad"></span></div>
 </section>
 
-<section id="studio" hidden>
-  <h2>2. 打點</h2>
+<nav id="workspaceTabs" class="workspace-tabs" aria-label="製作步驟" hidden>
+  <button type="button" data-workspace="setup" aria-pressed="true">準備</button>
+  <button type="button" data-workspace="studio" aria-pressed="false">句子打點</button>
+  <button type="button" data-workspace="review" aria-pressed="false">檢查與微調</button>
+  <button type="button" data-workspace="ktv" aria-pressed="false">逐字打點</button>
+</nav>
+<div id="playDock" hidden>
   <audio id="player" controls preload="auto"></audio>
   <div class="row">
     <button id="back">⏪ 2 秒</button>
@@ -153,6 +160,13 @@ a{color:var(--accent)}
     <label for="rate" style="margin:0;font-weight:400">速度</label>
     <select id="rate" style="width:auto"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option></select>
   </div>
+  <canvas id="audioWave" tabindex="0" aria-label="音訊波形，左右方向鍵微調播放位置"></canvas>
+  <div class="wave-actions"><label><input id="waveZoom" type="checkbox"> 放大 20 秒</label><button id="waveCenter" type="button">定位播放點</button><span id="waveStatus" role="status"></span></div>
+  <p id="draftStatus" class="muted"></p>
+</div>
+
+<section id="studio" hidden>
+  <h2>2. 打點</h2>
   <div class="next" id="nextBox"></div>
   <button class="primary" id="tapBtn">標記下一句開始（Space）</button>
   <div class="row">
@@ -193,7 +207,7 @@ a{color:var(--accent)}
   <ul class="checks" id="checks"></ul>
   <div class="row">
     <button class="primary" id="downloadBtn">下載 SRT</button>
-    <button id="copyBtn">複製 SRT 文字</button>
+    <button id="copyBtn">複製 SRT 文字</button><button id="lrcBtn" type="button">下載 LRC</button>
     <span id="exportMsg" class="muted"></span>
   </div>
 </section>
@@ -208,6 +222,7 @@ a{color:var(--accent)}
       <button id="wordReplay" type="button">從句頭回聽</button>
       <button id="wordPlay" type="button">播放／暫停</button>
       <button id="wordUndo" type="button">撤銷上一字</button><button id="wordNext" type="button">下一句</button>
+      <button id="wordFill" type="button">均分字時</button>
     </div>
     <button id="wordTap" class="primary" type="button">標記下一字（空白鍵）</button>
   </div>
@@ -274,7 +289,7 @@ function srtTime(t){
 }
 function parseLyrics(text){
   return text.split(/\r?\n/).map(s => s.trim())
-    .filter(s => s && !/^[\[\(【（].*[\]\)】）]$/.test(s));
+    .filter(s => s && !/^[\[【].*[\]】]$/.test(s));
 }
 function parseSrt(text){
   const out = [];
@@ -462,6 +477,7 @@ function runChecks(lines, gap, maxDur){
     if (d < 0.3) msgs.push({ lvl: "warn", t: "第 " + n + " 句顯示時間過短（" + d.toFixed(2) + " 秒），請確認" });
     if (d > 10) msgs.push({ lvl: "warn", t: "第 " + n + " 句顯示時間過長（" + d.toFixed(1) + " 秒），請確認" });
     const j = nextStarted(lines, i);
+    if (j >= 0 && l.end == null && lines[j].start-l.start>maxDur) msgs.push({lvl:"warn",t:"第 "+n+" 句後方有長空拍，請確認句尾"});
     if (j >= 0 && e > lines[j].start + 1e-6) msgs.push({ lvl: "bad", t: "第 " + n + " 句與下一句時間重疊" });
   });
   if (!msgs.length && lines.length) msgs.push({ lvl: "ok", t: "自動檢查未發現問題（仍請實際播放確認）" });
@@ -482,7 +498,8 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
   $("startBtn").addEventListener("click", async () => {
     const file = $("audioFile").files[0];
     const srtFile = $("srtFile").files[0];
-    const list = parseLyrics($("lyrics").value);
+    const list = parseLyrics($("lyrics").value).filter(line =>
+      !$("cleanMarkers").checked || !/^\s*[（(][^）)]*[）)]\s*$/u.test(line));
     const msg = $("setupMsg"); msg.textContent = "";
     if (!file) { msg.textContent = "請先選擇音檔"; return; }
     let imported = null, cmp = null;
@@ -507,6 +524,8 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = URL.createObjectURL(file);
     player.src = objectUrl;
+    drag=null; auditionEnd=null; waveFocus=0;
+    loadWave(file);
     baseName = file.name.replace(/\.[^.]+$/, "") || "subtitles";
     wordStorageKey = "lyric-ktv:" + [file.name,file.size,file.lastModified].join(":");
     if (imported) {
@@ -529,9 +548,12 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
     }
     $("studio").hidden = false; $("review").hidden = false; $("ktv").hidden = false;
     restoreWordMarks();
+    restoreDraft();
     render();
     refreshWordLines();
-    ($("showKtv").getAttribute("aria-pressed") === "true" ? $("ktv") : $("studio")).scrollIntoView({ behavior: "smooth" });
+    $("workspaceTabs").hidden=false;
+    $("playDock").hidden=false;
+    selectWorkspace($("showKtv").getAttribute("aria-pressed") === "true" && lines.some(line=>line.start!=null) ? "ktv" : "studio");
     $("exportMsg").textContent = cmp
       ? "已進入核對模式：已保留辨識字幕的時間。估算與未配對段落可用「只顯示待確認的句子」回聽。"
       : imported
@@ -556,7 +578,7 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
     nextIdx--; lines[nextIdx].start = null; lines[nextIdx].end = null; render();
   }
   const seekBy = s => { player.currentTime = Math.max(0, player.currentTime + s); };
-  const togglePlay = () => { player.paused ? player.play() : player.pause(); };
+  const togglePlay = () => { auditionEnd=null; player.paused ? player.play() : player.pause(); };
 
   $("tapBtn").addEventListener("pointerdown", e => { e.preventDefault(); tapStart(); });
   $("endBtn").addEventListener("click", tapEnd);
@@ -568,16 +590,17 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
   ["gap", "maxDur"].forEach(id => $(id).addEventListener("change", () => render()));
 
   document.addEventListener("keydown", e => {
-    if ($("studio").hidden || $("manualPanel").hidden) return;
+    if ($("studio").hidden || $("manualPanel").hidden || $("manualPanel").dataset.workspace === "setup") return;
     const tag = (e.target.tagName || "").toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select") return;
     if (e.repeat) return;
-    if ($("showKtv").getAttribute("aria-pressed") === "true") {
+    if ($("manualPanel").dataset.workspace === "ktv") {
       if (e.code === "Space") { e.preventDefault(); tapWord(); }
       else if (e.key === "Backspace") { e.preventDefault(); undoWord(); }
       else if (e.key.toLowerCase() === "p") togglePlay();
       return;
     }
+    if ($("manualPanel").dataset.workspace === "review" && e.code === "Space") return;
     if (e.code === "Space") { e.preventDefault(); tapStart(); }
     else if (e.key === "e" || e.key === "E") tapEnd();
     else if (e.key === "Backspace") { e.preventDefault(); undo(); }
@@ -587,6 +610,8 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
   });
 
   function render(focusIdx){
+    saveDraft();
+    drawWave();
     ktv.idx = -2;
     tbody.textContent = "";
     const cmpOn = lines.some(L => L.ref || L.unmatched);
@@ -640,7 +665,7 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
       tdS.appendChild(inS); tdE.appendChild(inE);
       const act = document.createElement("td"); act.className = "act";
       const mk = (label, title, fn) => { const b = document.createElement("button"); b.textContent = label; b.title = title; b.addEventListener("click", fn); act.appendChild(b); act.appendChild(document.createTextNode(" ")); };
-      mk("▶", "播放這句", () => { if (L.start == null) return; player.currentTime = Math.max(0, L.start - 0.5); player.play(); });
+      mk("▶ 試聽", "從句頭前半秒播到句尾後半秒", () => audition(i));
       mk("−0.1", "開始提早 0.1 秒", () => nudge(i, -0.1));
       mk("+0.1", "開始延後 0.1 秒", () => nudge(i, 0.1));
       mk("↺", "從這句重新打點（清除這句與之後的標記）", () => redoFrom(i));
@@ -804,6 +829,7 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
       return tag;
     });
     $("wordUnits").replaceChildren(...tags);
+    $("wordFill").disabled = !units.length;
     wordTap.disabled = !units.length || marks.length >= units.length;
     wordUndo.disabled = !marks.length;
     $("wordReplay").disabled = !units.length;
@@ -838,6 +864,7 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
   }
 
   function replayWordLine(){
+    auditionEnd=null;
     if (wordLine.selectedIndex < 0) return;
     const bounds = wordBounds(Number(wordLine.value));
     if (!bounds) return;
@@ -853,12 +880,205 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
     player.pause();
     renderWordControls();
   });
+  $("wordFill").addEventListener("click",()=>{
+    if(wordLine.selectedIndex<0)return;
+    const index=Number(wordLine.value), [start,end]=wordBounds(index);
+    if(getMarks(index).length && !confirm("用均分時間取代這句目前的字時？"))return;
+    const marks=charTimes(lines[index].text,start,end).map(unit=>round3(unit.s));
+    saveMarks(index,marks);
+  });
   wordTap.addEventListener("click",tapWord);
   wordUndo.addEventListener("click",undoWord);
   $("wordReplay").addEventListener("click",replayWordLine);
   $("wordPlay").addEventListener("click",togglePlay);
 
+  const workspace = $("workspaceTabs");
+  let auditionEnd = null;
+  let peaks = [];
+  let waveFileVersion = 0;
+  let drag = null;
+  let waveFocus = 0;
+
+  function selectWorkspace(name){
+    $("manualPanel").dataset.workspace = name;
+    for (const button of workspace.querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(button.dataset.workspace === name));
+    }
+    if (name === "ktv") refreshWordLines();
+    drawWave();
+  }
+
+  workspace.addEventListener("click", e => {
+    const name = e.target.closest("button")?.dataset.workspace;
+    if (name) selectWorkspace(name);
+  });
+  document.addEventListener("ktv-mode-open", () => selectWorkspace(objectUrl ? "ktv" : "setup"));
+  document.addEventListener("manual-mode-open", () => selectWorkspace(objectUrl ? "studio" : "setup"));
+
+  function restoreDraft(){
+    if (!wordStorageKey) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem("timeline:" + wordStorageKey) || "null");
+      if (saved?.lines?.length !== lines.length || !saved.lines.every((row,i) => row.text === lines[i].text)) return;
+      if (!saved.lines.some((row,i) => row.start !== lines[i].start || row.end !== lines[i].end)) return;
+      if (!confirm("找到這首歌的打點暫存，是否還原？")) return;
+      lines = saved.lines;
+      nextIdx = lines.findIndex(row => row.start == null);
+      if (nextIdx < 0) nextIdx = lines.length;
+    } catch (_) {}
+  }
+
+  function saveDraft(){
+    if (!wordStorageKey || !lines.length) return;
+    try {
+      localStorage.setItem("timeline:" + wordStorageKey,JSON.stringify({lines}));
+      $("draftStatus").textContent = "已暫存於此瀏覽器";
+    } catch (_) {
+      $("draftStatus").textContent = "無法暫存，請匯出 SRT 保存進度";
+    }
+  }
+
+  function audition(i){
+    const line = lines[i];
+    if (line.start == null) return;
+    auditionEnd = Math.min(player.duration || Infinity,effEnd(lines,i,gap(),maxDur())+.5);
+    player.currentTime = Math.max(0,line.start-.5);
+    player.play().catch(() => { auditionEnd=null; });
+  }
+  function stopAudition(){
+    if (auditionEnd != null && player.currentTime >= auditionEnd) {
+      player.pause();
+      auditionEnd = null;
+    }
+  }
+
+
+  async function loadWave(file){
+    const version=++waveFileVersion;
+    peaks=[];
+    $("waveStatus").textContent="正在讀取波形…";
+    const AudioEngine=window.AudioContext || window.webkitAudioContext;
+    if (!AudioEngine) { $("waveStatus").textContent="此瀏覽器無法繪製波形"; return; }
+    let context;
+    try {
+      context=new AudioEngine();
+      const audio=await context.decodeAudioData(await file.arrayBuffer());
+      if (version !== waveFileVersion) return;
+      const samples=audio.getChannelData(0);
+      const step=Math.max(1,Math.ceil(samples.length/3000));
+      for(let start=0;start<samples.length;start+=step){
+        let peak=0;
+        for(let i=start;i<Math.min(start+step,samples.length);i++) peak=Math.max(peak,Math.abs(samples[i]));
+        peaks.push(peak);
+      }
+      $("waveStatus").textContent="點波形定位，拖曳起訖線微調";
+      drawWave();
+    } catch (_) {
+      if (version===waveFileVersion) $("waveStatus").textContent="無法繪製這個音檔的波形，仍可使用播放器";
+    } finally {
+      if(context) context.close().catch(()=>{});
+    }
+  }
+
+  const wave=$("audioWave");
+  function waveRange(){
+    const total=player.duration;
+    const duration=$("waveZoom").checked ? Math.min(total,20) : total;
+    return {start:Math.max(0,Math.min(total-duration,waveFocus-duration/2)),duration,total};
+  }
+
+  function drawWave(){
+    const w=Math.round(wave.clientWidth*devicePixelRatio), h=Math.round(wave.clientHeight*devicePixelRatio);
+    if (!w || !h) return;
+    if (wave.width!==w) wave.width=w;
+    if (wave.height!==h) wave.height=h;
+    const ctx=wave.getContext("2d"), {start,duration,total}=waveRange();
+    ctx.clearRect(0,0,w,h);
+    if(!(duration>0) || !Number.isFinite(duration)) return;
+    const x=t=>(t-start)/duration*w;
+    ctx.fillStyle="#658a80";
+    for(let col=0;col<w;col+=2){
+      const from=Math.floor((start+col/w*duration)/total*peaks.length);
+      const to=Math.min(peaks.length,Math.ceil((start+(col+2)/w*duration)/total*peaks.length));
+      let peak=0;
+      for(let i=from;i<to;i++) peak=Math.max(peak,peaks[i]);
+      const amp=Math.max(1,peak*h*.43);
+      ctx.fillRect(col,h/2-amp,2,amp*2);
+    }
+    for(const [line,i,key,time] of waveMarkers()){
+      const preview=drag?.i===i && drag.key===key ? drag.time : time;
+      const left=x(preview);
+      if(left<0 || left>w) continue;
+      ctx.fillStyle=key==="start"?"#41b39b":"#f5a54c";
+      ctx.fillRect(left,key==="start"?0:h*.42,2,h*.58);
+    }
+    const play=x(player.currentTime);
+    if(play>=0 && play<=w){ctx.fillStyle="#fff";ctx.fillRect(play,0,2,h);}
+  }
+
+  function waveMarkers(){
+    return lines.flatMap((line,i)=>["start","end"].flatMap(key=>
+      line[key]==null?[]:[[line,i,key,line[key]]]));
+  }
+
+  function pointerTime(e){
+    const rect=wave.getBoundingClientRect(), {start,duration}=waveRange();
+    return start+Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width))*duration;
+  }
+
+  wave.addEventListener("pointerdown", e=>{
+    const {duration}=waveRange();
+    if(!(duration>0) || !Number.isFinite(duration)) return;
+    const time=pointerTime(e);
+    const startLane=e.clientY-wave.getBoundingClientRect().top < wave.clientHeight/2;
+    const key=startLane?"start":"end";
+    const nearest=waveMarkers().filter(marker=>marker[2]===key)
+      .map(marker=>({marker,distance:Math.abs(marker[3]-time)}))
+      .filter(item=>item.distance<=duration*9/wave.clientWidth)
+      .sort((a,b)=>a.distance-b.distance)[0]?.marker;
+    if(nearest){
+      drag={i:nearest[1],key,time:nearest[3],x:e.clientX,moved:false};
+      wave.setPointerCapture(e.pointerId);
+    } else {
+      auditionEnd=null;
+      player.currentTime=time;
+      if(!$("waveZoom").checked) waveFocus=time;
+      drawWave();
+    }
+  });
+  wave.addEventListener("pointermove",e=>{
+    if(!drag) return;
+    if(Math.abs(e.clientX-drag.x)>=3) drag.moved=true;
+    if(drag.moved){drag.time=pointerTime(e);drawWave();}
+  });
+  wave.addEventListener("pointerup",()=>{
+    if(!drag) return;
+    const {i,key,time,moved}=drag;
+    drag=null;
+    if(!moved){player.currentTime=time;drawWave();return;}
+    const line=lines[i], value=round3(time);
+    const previous=i>0?lines[i-1]:null;
+    const next=i+1<lines.length?lines[i+1]:null;
+    const lower=key==="end"?line.start+.01:Math.max(previous?.end??0,previous?.start??0);
+    const upper=key==="start"?Math.min(line.end==null?Infinity:line.end-.01,next?.start??Infinity):next?.start??Infinity;
+    if(value>=lower && value<=upper){line[key]=value;line.checked=false;render();refreshWordLines();}
+    else {$("waveStatus").textContent="時間不能越過同句起訖或相鄰字幕";}
+    drawWave();
+  });
+  wave.addEventListener("pointercancel",()=>{drag=null;drawWave();});
+  wave.addEventListener("keydown",e=>{
+    if(!["ArrowLeft","ArrowRight"].includes(e.key))return;
+    e.preventDefault();e.stopPropagation();
+    auditionEnd=null;seekBy(e.key==="ArrowLeft"?-.2:.2);drawWave();
+  });
+  $("waveZoom").addEventListener("change",()=>{waveFocus=player.currentTime;drawWave();});
+  $("waveCenter").addEventListener("click",()=>{waveFocus=player.currentTime;drawWave();});
+  player.addEventListener("loadedmetadata",drawWave);
+  player.addEventListener("timeupdate",drawWave);
+  window.addEventListener("resize",drawWave);
+
   function ktvFrame(){
+    stopAudition();
     const t = player.currentTime;
     let idx = -1;
     for (let i = 0; i < lines.length; i++) {
@@ -923,6 +1143,18 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     $("exportMsg").textContent = "已下載 " + baseName + ".srt"; showSponsor();
   });
+  $("lrcBtn").addEventListener("click",()=>{
+    if (!confirmPending()) return;
+    const text=lines.filter(line=>line.start!=null).map(line=>{
+      const cs=Math.round(line.start*100);
+      return "["+String(Math.floor(cs/6000)).padStart(2,"0")+":"+String(Math.floor(cs/100)%60).padStart(2,"0")+"."+String(cs%100).padStart(2,"0")+"]"+line.text;
+    }).join("\n");
+    if(!text)return;
+    const link=document.createElement("a");
+    link.href=URL.createObjectURL(new Blob([text+"\n"],{type:"text/plain;charset=utf-8"}));
+    link.download=baseName+".lrc";document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  });
   $("copyBtn").addEventListener("click", async () => {
     const srt = exportSrt(); if (srt == null) return;
     try { await navigator.clipboard.writeText(srt); $("exportMsg").textContent = "已複製"; showSponsor(); }
@@ -930,8 +1162,9 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
   });
 })();
 </script>
-<script src="han.js"></script><script src="correct-lyrics.js"></script><script src="correction-modes.js"></script></body>
+<script src="han.js"></script><script src="correct-lyrics.js"></script><script src="correction-workspace.js"></script></body>
 </html>
+
 
 
 
