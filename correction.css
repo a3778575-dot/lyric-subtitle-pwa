@@ -24,3 +24,10 @@
 .correction-bar p{margin:0;font-size:.88rem}
 .correction-bar button{white-space:nowrap;min-height:44px}
 @media(max-width:560px){.source-grid{grid-template-columns:1fr}.correction-step>button{width:100%}.mode-switch{width:100%}.mode-switch button{flex:1}}
+.ktv-mode #studio,.ktv-mode #review,.ktv-mode #ktv .grid,.ktv-mode #ktv .keys,.ktv-mode #ktv .row:has(#assBtn){display:none}
+#wordTap{width:100%;min-height:68px;touch-action:manipulation}
+#wordUnits{min-height:40px;gap:3px}
+#wordUnits span{padding:2px 5px;border-radius:5px}
+#wordUnits .marked-word{background:var(--hl);color:var(--accent)}
+#wordUnits .next-word{outline:2px solid var(--accent);font-weight:700}
+.mode-switch button{min-width:0;padding-inline:9px}

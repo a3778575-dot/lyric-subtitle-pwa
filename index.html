@@ -90,6 +90,7 @@ a{color:var(--accent)}
 <nav class="mode-switch" aria-label="字幕工具">
   <button id="showCorrection" type="button" aria-pressed="true">剪映字幕校正</button>
   <button id="showManual" type="button" aria-pressed="false">手動打點</button>
+  <button id="showKtv" type="button" aria-pressed="false">KTV 打點</button>
 </nav>
 <div id="correctionPanel">
   <section class="correction-step" aria-labelledby="correctionTitle">
@@ -198,9 +199,20 @@ a{color:var(--accent)}
 </section>
 
 <section id="ktv" hidden>
-  <h2>4. KTV 逐字字幕（預覽與匯出 ASS）</h2>
+  <h2>KTV 逐字打點</h2>
+  <div id="wordControls" hidden>
+    <label for="wordLine">打點句子</label><select id="wordLine"></select>
+    <div id="wordUnits" class="row" aria-label="這句的逐字打點"></div>
+    <p id="wordStatus" role="status"></p>
+    <div class="row">
+      <button id="wordReplay" type="button">從句頭回聽</button>
+      <button id="wordPlay" type="button">播放／暫停</button>
+      <button id="wordUndo" type="button">撤銷上一字</button><button id="wordNext" type="button">下一句</button>
+    </div>
+    <button id="wordTap" class="primary" type="button">標記下一字（空白鍵）</button>
+  </div>
   <div class="stage" id="ktvStage"><div class="kline" id="ktvCur"></div><div class="knext" id="ktvNext"></div></div>
-  <p class="muted">目前的逐字時間，是把每句的時間依字數平均分配，屬於近似值，不是每個字真實唱出的時間。要真實的逐字時間，請在本機用 align_lyrics.py 加上 --ass。</p>
+  <p class="muted">KTV 打點可在網頁預覽手動標記。未打點的句子以平均時間預覽；開始打點後，只高光已標記的字。</p>
   <div class="grid">
     <div><label for="cSung">已唱顏色</label><input type="color" id="cSung" value="#ffd54a"></div>
     <div><label for="cUnsung">未唱顏色</label><input type="color" id="cUnsung" value="#ffffff"></div>
@@ -461,6 +473,7 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
   const $ = id => document.getElementById(id);
   const player = $("player"), tbody = $("tbody");
   let lines = [], nextIdx = 0, objectUrl = null, baseName = "subtitles";
+  let wordStorageKey = "", wordMarks = {};
   const ktv = { idx: -2, els: [], times: [] };
 
   const num = (id, d) => { const v = parseFloat($(id).value); return isNaN(v) ? d : v; };
@@ -495,6 +508,7 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
     objectUrl = URL.createObjectURL(file);
     player.src = objectUrl;
     baseName = file.name.replace(/\.[^.]+$/, "") || "subtitles";
+    wordStorageKey = "lyric-ktv:" + [file.name,file.size,file.lastModified].join(":");
     if (imported) {
       const r3 = v => v == null ? null : round3(v);
       const primary = cmp || imported;
@@ -514,7 +528,10 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
       nextIdx = 0;
     }
     $("studio").hidden = false; $("review").hidden = false; $("ktv").hidden = false;
-    render(); $("studio").scrollIntoView({ behavior: "smooth" });
+    restoreWordMarks();
+    render();
+    refreshWordLines();
+    ($("showKtv").getAttribute("aria-pressed") === "true" ? $("ktv") : $("studio")).scrollIntoView({ behavior: "smooth" });
     $("exportMsg").textContent = cmp
       ? "已進入核對模式：已保留辨識字幕的時間。估算與未配對段落可用「只顯示待確認的句子」回聽。"
       : imported
@@ -551,9 +568,16 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
   ["gap", "maxDur"].forEach(id => $(id).addEventListener("change", () => render()));
 
   document.addEventListener("keydown", e => {
-    if ($("studio").hidden) return;
+    if ($("studio").hidden || $("manualPanel").hidden) return;
     const tag = (e.target.tagName || "").toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if (e.repeat) return;
+    if ($("showKtv").getAttribute("aria-pressed") === "true") {
+      if (e.code === "Space") { e.preventDefault(); tapWord(); }
+      else if (e.key === "Backspace") { e.preventDefault(); undoWord(); }
+      else if (e.key.toLowerCase() === "p") togglePlay();
+      return;
+    }
     if (e.code === "Space") { e.preventDefault(); tapStart(); }
     else if (e.key === "e" || e.key === "E") tapEnd();
     else if (e.key === "Backspace") { e.preventDefault(); undo(); }
@@ -703,6 +727,137 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
     });
   });
 
+  const wordLine = $("wordLine"), wordTap = $("wordTap"), wordUndo = $("wordUndo");
+
+  function restoreWordMarks(){
+    wordMarks = {};
+    try {
+      const saved = JSON.parse(localStorage.getItem(wordStorageKey) || "{}");
+      if (saved && typeof saved === "object" && !Array.isArray(saved)) wordMarks = saved;
+    } catch (_) {}
+  }
+
+  function wordBounds(index){
+    const line = lines[index];
+    return line && line.start != null ? [line.start, effEnd(lines,index,gap(),maxDur())] : null;
+  }
+
+  function markKey(index){ return index + ":" + lines[index].text; }
+
+  function getMarks(index){
+    const bounds = wordBounds(index);
+    const marks = bounds && wordMarks[markKey(index)];
+    if (!Array.isArray(marks)) return [];
+    const valid = [];
+    for (const time of marks.slice(0, ktvUnits(lines[index].text).length)) {
+      if (!Number.isFinite(time) || time < bounds[0] || time >= bounds[1] ||
+          (valid.length && time <= valid[valid.length - 1])) break;
+      valid.push(time);
+    }
+    return valid;
+  }
+
+  function saveMarks(index, marks){
+    wordMarks[markKey(index)] = marks;
+    try {
+      localStorage.setItem(wordStorageKey, JSON.stringify(wordMarks));
+    } catch (_) {
+      renderWordControls("目前瀏覽器無法儲存，請保持頁面開啟。");
+      return;
+    }
+    renderWordControls();
+  }
+
+  function wordPreview(index){
+    const [start,end] = wordBounds(index);
+    const marks = getMarks(index);
+    if (!marks.length) return charTimes(lines[index].text,start,end);
+    const units = ktvUnits(lines[index].text);
+    return units.map((unit,i) => ({
+      t:unit.t, s:marks[i] ?? null, e:marks[i+1] ?? (i === units.length-1 ? end : (marks[i] ?? end) + .08)
+    }));
+  }
+
+  function refreshWordLines(){
+    const previous = wordLine.value;
+    wordLine.replaceChildren();
+    for (const [index,line] of lines.entries()) {
+      if (!wordBounds(index)) continue;
+      const option = document.createElement("option");
+      option.value = index;
+      option.textContent = (index+1) + " · " + line.text;
+      wordLine.append(option);
+    }
+    if (previous && Array.from(wordLine.options).some(option => option.value === previous)) wordLine.value = previous;
+    renderWordControls();
+  }
+
+  function renderWordControls(message){
+    ktv.idx = -2;
+    const index = wordLine.selectedIndex < 0 ? -1 : Number(wordLine.value);
+    const units = index < 0 ? [] : ktvUnits(lines[index].text);
+    const marks = index < 0 ? [] : getMarks(index);
+    const tags = units.map((unit,i) => {
+      const tag = document.createElement("span");
+      tag.textContent = unit.t;
+      tag.className = i < marks.length ? "marked-word" : i === marks.length ? "next-word" : "";
+      return tag;
+    });
+    $("wordUnits").replaceChildren(...tags);
+    wordTap.disabled = !units.length || marks.length >= units.length;
+    wordUndo.disabled = !marks.length;
+    $("wordReplay").disabled = !units.length;
+    $("wordNext").disabled = index < 0 || wordLine.selectedIndex + 1 >= wordLine.options.length;
+    $("wordStatus").textContent = message || (!units.length ? "先匯入已有時間碼的字幕，或用手動打點標記句頭。"
+      : marks.length === units.length ? "這句已完成，可回聽或選下一句。"
+      : "下一字 " + units[marks.length].t + " · 已標 " + marks.length + "／" + units.length);
+  }
+
+  function tapWord(){
+    if (wordTap.disabled || wordLine.selectedIndex < 0) return;
+    const index = Number(wordLine.value), bounds = wordBounds(index);
+    if (!bounds) return;
+    const marks = getMarks(index);
+    if (player.currentTime < bounds[0] || player.currentTime >= bounds[1]) {
+      renderWordControls("播放位置不在這句內，請先按「從句頭回聽」。");
+      return;
+    }
+    const time = round3(Math.max(bounds[0], player.currentTime - latency()));
+    if (time >= bounds[1] || (marks.length && time <= marks[marks.length-1])) {
+      renderWordControls("請等下一個字的起音，或先撤銷上一字。");
+      return;
+    }
+    saveMarks(index,[...marks,time]);
+  }
+
+  function undoWord(){
+    if (wordLine.selectedIndex < 0) return;
+    const index = Number(wordLine.value);
+    const marks = getMarks(index);
+    if (marks.length) saveMarks(index,marks.slice(0,-1));
+  }
+
+  function replayWordLine(){
+    if (wordLine.selectedIndex < 0) return;
+    const bounds = wordBounds(Number(wordLine.value));
+    if (!bounds) return;
+    player.currentTime = Math.max(0,bounds[0]-.5);
+    player.play().catch(() => renderWordControls("音檔尚未就緒，請再按一次播放。"));
+  }
+
+  document.addEventListener("ktv-mode-open",refreshWordLines);
+  wordLine.addEventListener("change",() => { player.pause(); renderWordControls(); });
+  $("wordNext").addEventListener("click",() => {
+    if (wordLine.selectedIndex + 1 >= wordLine.options.length) return;
+    wordLine.selectedIndex++;
+    player.pause();
+    renderWordControls();
+  });
+  wordTap.addEventListener("click",tapWord);
+  wordUndo.addEventListener("click",undoWord);
+  $("wordReplay").addEventListener("click",replayWordLine);
+  $("wordPlay").addEventListener("click",togglePlay);
+
   function ktvFrame(){
     const t = player.currentTime;
     let idx = -1;
@@ -715,7 +870,7 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
     if (idx !== ktv.idx) {
       ktv.idx = idx; const cur = $("ktvCur"); cur.textContent = ""; ktv.els = []; ktv.times = [];
       if (idx >= 0) {
-        charTimes(lines[idx].text, lines[idx].start, effEnd(lines, idx, gap(), maxDur())).forEach(u => {
+        wordPreview(idx).forEach(u => {
           const sp = document.createElement("span"); sp.textContent = u.t; cur.appendChild(sp);
           ktv.els.push(sp); ktv.times.push(u);
         });
@@ -724,7 +879,7 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
       $("ktvNext").textContent = j >= 0 && lines[j] ? lines[j].text : "";
     }
     ktv.els.forEach((el, i) => {
-      const u = ktv.times[i], p = Math.min(1, Math.max(0, (t - u.s) / (u.e - u.s)));
+      const u = ktv.times[i], p = u.s == null ? 0 : Math.min(1, Math.max(0, (t - u.s) / Math.max(.001, u.e - u.s)));
       el.style.setProperty("--p", (p * 100).toFixed(1) + "%");
     });
     requestAnimationFrame(ktvFrame);
@@ -775,7 +930,7 @@ if (typeof document !== "undefined" && document.getElementById("startBtn")) (fun
   });
 })();
 </script>
-<script src="han.js"></script><script src="correct-lyrics.js"></script><script src="correction-mobile.js"></script></body>
+<script src="han.js"></script><script src="correct-lyrics.js"></script><script src="correction-modes.js"></script></body>
 </html>
 
 
